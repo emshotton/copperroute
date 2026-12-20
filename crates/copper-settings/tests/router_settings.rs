@@ -407,6 +407,7 @@ fn duplicate_replays_the_assignment_sequence() {
     replay.enabled = source.enabled;
     replay.vias_allowed = source.vias_allowed;
     replay.automatic_neckdown = source.automatic_neckdown;
+    replay.ignore_pour_layers = source.ignore_pour_layers.clone();
     replay.max_threads = source.max_threads;
     replay.optimizer = Some(source.optimizer.clone().unwrap_or_default());
     replay.scoring = Some(source.scoring.clone().unwrap_or_default());
@@ -463,6 +464,7 @@ fn duplicate_carries_every_other_field() {
     assert_eq!(cloned.enabled, Some(false));
     assert_eq!(cloned.vias_allowed, Some(false));
     assert_eq!(cloned.automatic_neckdown, Some(true));
+    assert_eq!(cloned.ignore_pour_layers, Some(vec!["F.Cu".to_string()]));
     assert_eq!(cloned.max_threads, Some(3));
     assert_eq!(cloned.get_layer_count(), 2);
     assert_eq!(cloned.get_bend_cost(0), 2.5);
@@ -492,6 +494,7 @@ fn populated() -> RouterSettings {
     s.enabled = Some(false);
     s.vias_allowed = Some(false);
     s.automatic_neckdown = Some(true);
+    s.ignore_pour_layers = Some(vec!["F.Cu".to_string()]);
     s.max_threads = Some(3);
     s.result_json_path = Some("/tmp/result.json".to_string());
     s.set_bend_cost(0, 2.5);

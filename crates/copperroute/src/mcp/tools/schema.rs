@@ -117,6 +117,7 @@ pub fn router_settings_schema() -> Value {
             "trace_pull_tight_accuracy": { "type": "integer", "description": "How hard the optimizer pulls a trace tight; larger is more accurate and slower." },
             "allowed_via_types": { "type": "boolean", "description": "Let the router place vias. (The Java field is `viasAllowed`; `allowed_via_types` is the name Gson serialises it under.)" },
             "automatic_neckdown": { "type": "boolean", "description": "Narrow a trace to neck_width_um where the full width will not fit." },
+            "ignore_pour_layers": { "type": "array", "items": { "type": "string" }, "description": "Copper layers, by name, whose pours the router must disregard (for example [\"F.Cu\", \"B.Cu\"]). By default a pour connects its net only on a plane layer: a power layer, or an inner layer that pours mostly cover. Elsewhere its net is routed with tracks, after the other nets. Applied to the board at load time." },
             "optimizer": optimizer_schema(),
             "scoring": scoring_schema(),
             "max_threads": { "type": "integer", "description": "Worker threads for the stages that are parallel. Defaults to a share of the host's processor count." },

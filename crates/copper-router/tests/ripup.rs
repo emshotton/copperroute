@@ -6,7 +6,9 @@ use std::collections::BTreeSet;
 use copper_board::ids::{ItemId, PadstackId, ViaInfoId};
 use copper_board::prelude::*;
 use copper_board::rules::{ViaInfo, ViaRule};
-use copper_geometry::{IntBox, IntOctagon, IntPoint, IntVector, Point, Polyline, Shape, TileShape};
+use copper_geometry::{
+    Area, IntBox, IntOctagon, IntPoint, IntVector, Point, Polyline, Shape, TileShape,
+};
 use copper_router::autoroute::expansion::RoomRef;
 use copper_router::autoroute::maze::engine::AutorouteEngine;
 use copper_router::autoroute::maze::ripup_resolver::MazeRipupResolver;
@@ -326,6 +328,56 @@ fn a_trace_ripup_costs_the_ripup_cost_times_the_half_width_over_the_detour() {
             "ripupCosts={ripup_costs}"
         );
     }
+}
+
+fn fixture_with_a_set_aside_pour(layer: usize) -> Fixture {
+    let mut board = probe_board();
+    board.insert_conduction_area(
+        Area::Shape(Shape::Tile(TileShape::Box(IntBox::from_coords(
+            -1000, -3000, 1000, 3000,
+        )))),
+        layer,
+        vec![2],
+        1,
+        false,
+        FixedState::Unfixed,
+    );
+    assert!(board.set_aside_pours_on_signal_layers());
+    let engine = probe_engine(&mut board, 1);
+    let ctrl = probe_control(&board, 1);
+    Fixture {
+        board,
+        engine,
+        ctrl,
+    }
+}
+
+fn trace_ripup_cost(mut f: Fixture) -> i32 {
+    let counter = Counter::new();
+    let mut ctrl = f.ctrl.clone();
+    ctrl.ripup_costs = 1000;
+    let mut maze = MazeSearchEngine::get_instance(
+        &set_of(&[2]),
+        &set_of(&[3]),
+        &mut f.engine,
+        &mut f.board,
+        &ctrl,
+        &|| counter.check(),
+    )
+    .expect("init succeeds");
+    let from = seeded_element(&maze);
+    MazeRipupResolver::check_ripup(&mut maze, &mut f.board, &from, ItemId(6), false)
+}
+
+#[test]
+fn a_trace_inside_its_nets_set_aside_pour_costs_a_quarter_to_rip_up() {
+    assert_eq!(trace_ripup_cost(fixture()), 29431);
+    assert_eq!(trace_ripup_cost(fixture_with_a_set_aside_pour(0)), 7357);
+}
+
+#[test]
+fn a_set_aside_pour_on_another_layer_leaves_the_ripup_cost_alone() {
+    assert_eq!(trace_ripup_cost(fixture_with_a_set_aside_pour(1)), 29431);
 }
 
 #[test]

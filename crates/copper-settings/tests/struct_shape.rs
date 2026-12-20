@@ -219,6 +219,7 @@ fn field_names_pin_javas_declaration_order() {
             "trace_pull_tight_accuracy",
             "vias_allowed",
             "automatic_neckdown",
+            "ignore_pour_layers",
             "optimizer",
             "scoring",
             "max_threads",

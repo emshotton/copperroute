@@ -94,9 +94,17 @@ file has no `Default` net class.
   approximated.
 - **Net ties are read.** A footprint's `net_tie_pad_groups` are resolved against its pads; the
   tie pads keep their own nets, and the copper joining them carries the group's nets.
-- **Copper zones that carry a net are kept, not routed.** They come through with their fill
-  cache removed and a warning attached: the reader works in tracks only, and expects KiCad to
-  refill zones once the board comes back.
+- **Copper zones that carry a net are read as pours.** Each zone outline is read as a solid,
+  non-obstacle conduction area on every copper layer it names, and its net is marked
+  `containsPlane`, as a DSN's `(plane …)` scopes are. Cutouts inside a zone are ignored, with a
+  warning. The real fill can be smaller, so a warning asks for a refill and DRC in KiCad.
+- **A pour connects its net only on a plane layer.** That is a `power` layer, or an inner layer
+  with no tracks whose pours cover at least half the board outline; the router keeps other nets
+  off such a layer. A pour on any other layer is set aside, for DSN and KiCad input alike: its
+  net is routed with tracks, after the other nets, and those tracks are cheap to rip up inside
+  the pour's outline. `router.ignore_pour_layers` disregards the pours on named layers.
+- **A zone on an inner `signal` layer draws a warning.** Setting the layer's type to `power` in
+  KiCad makes it a plane layer whatever its coverage.
 - **A curved board edge is approximated for routing, not discarded.** The outline is
   flattened to straight segments within 0.005 mm and a warning records it; the original
   curved outline is preserved wherever the board is written back out.

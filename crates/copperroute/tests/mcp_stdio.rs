@@ -851,7 +851,7 @@ fn every_settings_field_is_in_the_schema_and_vice_versa() {
                 .expect("a nested schema object publishes at least one property");
             json!({ inner.clone(): sample(&node["properties"][&inner]) })
         } else if node["type"] == "array" && node.get("items").is_some() {
-            json!([{}])
+            json!([sample(&node["items"])])
         } else {
             sample(node)
         };

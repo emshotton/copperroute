@@ -56,6 +56,15 @@ macro_rules! item_ctx {
 }
 pub(crate) use item_ctx;
 
+const MIN_PLANE_COVERAGE: f64 = 0.5;
+
+#[derive(Debug, Clone, PartialEq)]
+struct BackingPour {
+    net_no: i32,
+    layer: usize,
+    area: copper_geometry::Area,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Board {
     pub items: item_store::ItemStore<Item>,
@@ -70,6 +79,8 @@ pub struct Board {
     pub shove_failing_layer: i32,
 
     pub normalize_suppressed_net_nos: std::collections::BTreeSet<i32>,
+
+    backing_pours: Vec<BackingPour>,
 
     revision: u64,
     contact_cache: contact_cache::ContactCache,
@@ -119,6 +130,7 @@ impl Board {
             shove_failing_obstacle: None,
             shove_failing_layer: -1,
             normalize_suppressed_net_nos: std::collections::BTreeSet::new(),
+            backing_pours: Vec::new(),
             revision: 0,
             contact_cache: contact_cache::ContactCache::default(),
             max_trace_half_width: 1000,
@@ -206,15 +218,142 @@ impl Board {
         if item.is_deletion_forbidden(&self.rules) {
             return false;
         }
+        self.remove_unchecked(id);
+        true
+    }
+
+    fn remove_unchecked(&mut self, id: ItemId) {
         let item = self
             .items
             .get_mut(&id)
-            .expect("Board::remove_item: present, just checked");
+            .expect("Board::remove_unchecked: the caller checked the item is present");
         self.trees.remove(item);
         let removed = self.items.remove(&id);
         self.journal_remove(id, removed.as_ref());
         self.revision += 1;
-        true
+    }
+
+    /// Removes even fixed pours and pours on power layers, which `remove_item` refuses.
+    pub fn discard_pours_on_layers(&mut self, layer_names: &[String]) -> bool {
+        !self
+            .take_pours(|layer| layer_names.contains(&layer.name))
+            .is_empty()
+    }
+
+    /// Other nets' tracks can cut a pour on a signal layer apart, so touching one is no
+    /// connection. The outline is kept to price the net's own tracks inside it.
+    pub fn set_aside_pours_on_signal_layers(&mut self) -> bool {
+        let taken = self.take_pours(|layer| layer.is_signal);
+        let set_aside = !taken.is_empty();
+        self.backing_pours.extend(taken);
+        set_aside
+    }
+
+    /// The router keeps other nets off a non-signal layer, so nothing can cut these pours.
+    pub fn treat_poured_inner_layers_as_planes(&mut self) -> bool {
+        let layer_count = self.get_layer_count();
+        let mut has_traces = vec![false; layer_count];
+        let mut poured_area = vec![0.0_f64; layer_count];
+        let ctx = item_ctx!(self);
+        for (_, item) in self.items.iter() {
+            match item {
+                Item::Trace(trace) => has_traces[trace.get_layer()] = true,
+                Item::ConductionArea(area)
+                    if !area.get_is_obstacle() && !item.net_nos().is_empty() =>
+                {
+                    poured_area[area.get_layer()] += area
+                        .split_to_convex(&ctx)
+                        .map_or(0.0, |pieces| pieces.iter().map(TileShape::area).sum());
+                }
+                _ => {}
+            }
+        }
+        let board_area = self.outline_area();
+        let mut promoted = false;
+        for layer in 1..layer_count.saturating_sub(1) {
+            let is_plane = !has_traces[layer]
+                && board_area > 0.0
+                && poured_area[layer] >= MIN_PLANE_COVERAGE * board_area;
+            if is_plane && self.rules.layer_structure().layers[layer].is_signal {
+                self.rules.layer_structure_mut().layers[layer].is_signal = false;
+                promoted = true;
+            }
+        }
+        promoted
+    }
+
+    fn outline_area(&self) -> f64 {
+        let Some(Item::BoardOutline(outline)) = self.get_outline().and_then(|id| self.get_item(id))
+        else {
+            return 0.0;
+        };
+        (0..outline.shape_count())
+            .filter_map(|i| outline.get_shape(i)?.split_to_convex())
+            .map(|pieces| pieces.iter().map(TileShape::area).sum::<f64>())
+            .sum()
+    }
+
+    pub fn has_backing_pour(&self, net_no: i32) -> bool {
+        self.backing_pours.iter().any(|pour| pour.net_no == net_no)
+    }
+
+    pub fn is_trace_backed_by_pour(&self, trace: &crate::items::PolylineTrace) -> bool {
+        let (Some(first), Some(last)) = (trace.first_corner(), trace.last_corner()) else {
+            return false;
+        };
+        let net_nos = &trace.hdr.net_nos;
+        self.backing_pours.iter().any(|pour| {
+            pour.layer == trace.get_layer()
+                && net_nos.contains(&pour.net_no)
+                && pour.area.contains(&first)
+                && pour.area.contains(&last)
+        })
+    }
+
+    fn take_pours(
+        &mut self,
+        is_taken: impl Fn(&crate::structure::Layer) -> bool,
+    ) -> Vec<BackingPour> {
+        let ctx = item_ctx!(self);
+        let pours: Vec<(ItemId, Option<copper_geometry::Area>, usize, Vec<i32>)> = self
+            .items
+            .iter()
+            .filter_map(|(id, item)| match item {
+                Item::ConductionArea(area)
+                    if !area.get_is_obstacle() && !item.net_nos().is_empty() =>
+                {
+                    let layer = area.get_layer();
+                    let taken = is_taken(&self.rules.layer_structure().layers[layer])
+                        .then(|| area.area.get_area(&ctx).clone());
+                    Some((id, taken, layer, item.net_nos().to_vec()))
+                }
+                _ => None,
+            })
+            .collect();
+        let (taken, kept): (Vec<_>, Vec<_>) = pours
+            .into_iter()
+            .partition(|(_, area, _, _)| area.is_some());
+        if taken.is_empty() {
+            return Vec::new();
+        }
+        self.invalidate_cached_contacts();
+        let mut result = Vec::new();
+        for (id, area, layer, net_nos) in taken {
+            let area = area.expect("partitioned on the area being present");
+            self.remove_unchecked(id);
+            for net_no in net_nos {
+                let still_poured = kept.iter().any(|(_, _, _, nets)| nets.contains(&net_no));
+                if !still_poured && let Some(net) = self.rules.nets.get_mut(net_no) {
+                    net.set_contains_plane(false);
+                }
+                result.push(BackingPour {
+                    net_no,
+                    layer,
+                    area: area.clone(),
+                });
+            }
+        }
+        result
     }
 
     pub fn remove_items(&mut self, ids: impl IntoIterator<Item = ItemId>) -> bool {

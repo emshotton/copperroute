@@ -102,6 +102,13 @@ pub struct RouterSettings {
     pub automatic_neckdown: Option<bool>,
 
     #[serde(
+        rename = "ignore_pour_layers",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub ignore_pour_layers: Option<Vec<String>>,
+
+    #[serde(
         rename = "optimizer",
         default = "crate::json::constructed_optimizer",
         skip_serializing_if = "Option::is_none"
@@ -181,6 +188,7 @@ impl RouterSettings {
         "trace_pull_tight_accuracy",
         "vias_allowed",
         "automatic_neckdown",
+        "ignore_pour_layers",
         "optimizer",
         "scoring",
         "max_threads",
@@ -242,6 +250,10 @@ impl RouterSettings {
 
     pub fn set_automatic_neckdown(&mut self, value: bool) {
         self.automatic_neckdown = Some(value);
+    }
+
+    pub fn get_ignore_pour_layers(&self) -> &[String] {
+        self.ignore_pour_layers.as_deref().unwrap_or_default()
     }
 
     pub fn get_start_ripup_costs(&self) -> i32 {
@@ -537,6 +549,7 @@ impl RouterSettings {
         result.enabled = self.enabled;
         result.vias_allowed = self.vias_allowed;
         result.automatic_neckdown = self.automatic_neckdown;
+        result.ignore_pour_layers = self.ignore_pour_layers.clone();
         result.max_threads = self.max_threads;
         result.optimizer = Some(self.optimizer.clone().unwrap_or_default());
         result.scoring = Some(self.scoring.clone().unwrap_or_default());

@@ -90,6 +90,13 @@
         "description": "Clearance between copper and drilled holes, in micrometres. Applied to the board at load time.",
         "type": "number"
       },
+      "ignore_pour_layers": {
+        "description": "Copper layers, by name, whose pours the router must disregard (for example [\"F.Cu\", \"B.Cu\"]). By default a pour connects its net only on a plane layer: a power layer, or an inner layer that pours mostly cover. Elsewhere its net is routed with tracks, after the other nets. Applied to the board at load time.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "job_timeout": {
         "description": "Wall-clock budget for the whole job, as a timespan (for example 01:30:00 or 90s). Empty means no budget. A job that overruns it answers timed_out: true.",
         "type": "string"

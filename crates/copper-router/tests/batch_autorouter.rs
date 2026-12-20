@@ -5,7 +5,7 @@ use copper_board::StopConnectionOption;
 use copper_board::items::Item;
 use copper_board::prelude::*;
 use copper_dsn::{BoardReadResult, DsnReadOptions};
-use copper_geometry::{IntBox, IntOctagon, IntPoint, Point, Polyline, Shape, TileShape};
+use copper_geometry::{Area, IntBox, IntOctagon, IntPoint, Point, Polyline, Shape, TileShape};
 use copper_router::autoroute::maze::ViaPricing;
 use copper_router::board_ext::RoutingBoardExt;
 use copper_router::pipeline::{BatchAutorouter, NamedAlgorithmType, RouterBudget};
@@ -897,6 +897,40 @@ fn the_work_list_is_sorted_by_airline_distance() {
         "R1 (#293): the work list is ascending by calculateItemDistance. Before the fix this \
          answered [c3, c2, c1] — the descending-id walk (quirk #63), which is exactly the \
          reverse here."
+    );
+}
+
+#[test]
+fn nets_with_a_set_aside_pour_are_routed_after_every_other_net() {
+    let mut board = empty_board(200, AngleRestriction::None);
+    add_net(&mut board, "N1", 0);
+    add_net(&mut board, "N2", 0);
+    add_net(&mut board, "N3", 0);
+
+    let nearest = fixed_trace(&mut board, &[p(-9000, -9000), p(-9000, -8000)], 1);
+    insert_trace(&mut board, &[p(-9000, -7000), p(-9000, -6000)], 0, 30, 1);
+    let middle = fixed_trace(&mut board, &[p(0, -9000), p(0, -8000)], 2);
+    insert_trace(&mut board, &[p(0, -6000), p(0, -5000)], 0, 30, 2);
+    let farthest = fixed_trace(&mut board, &[p(9000, -9000), p(9000, -8000)], 3);
+    insert_trace(&mut board, &[p(9000, -1000), p(9000, 0)], 0, 30, 3);
+
+    board.insert_conduction_area(
+        Area::Shape(Shape::Tile(TileShape::Box(IntBox::from_coords(
+            5000, 5000, 6000, 6000,
+        )))),
+        1,
+        vec![1],
+        1,
+        false,
+        FixedState::Unfixed,
+    );
+    assert!(board.set_aside_pours_on_signal_layers());
+
+    let settings = RouterSettings::new();
+    let router = BatchAutorouter::for_routing_job(&board, &settings, RouterBudget::disabled());
+    assert_eq!(
+        router.autoroute_items(&board),
+        vec![(middle, 2), (farthest, 3), (nearest, 1)]
     );
 }
 

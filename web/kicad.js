@@ -117,6 +117,15 @@ const polyPoints = (n, emptyMessage) => {
   if (!pts.length) throw Error(emptyMessage);
   return pts;
 };
+const zoneCorners = (polygon) => {
+  const corners = (child(polygon, "pts")?.values ?? []).flatMap((n) => {
+    if (n?.values?.[0] === "xy") return [xy(n)];
+    if (n?.values?.[0] === "arc") return nativeArcPoints(n);
+    return [];
+  });
+  if (!corners.length) throw Error("Empty zone polygon.");
+  return corners;
+};
 const textRectangle = (n, text, at, angle) => {
   const effects = child(n, "effects"),
     font = effects && child(effects, "font");
@@ -235,7 +244,7 @@ export function importBoard(text, name, rules, options = {}) {
   }
   if (copperZones)
     warnings.push(
-      `${copperZones} copper zones will be preserved with their fill cache removed. Routing uses tracks only; refill zones in KiCad (B), then run DRC.`,
+      `${copperZones} copper zones are read as pours and preserved with their fill cache removed. Refill zones in KiCad (B), then run DRC: tracks can split a fill and leave pads unconnected.`,
     );
   if (preservedKeepouts)
     warnings.push(
@@ -734,6 +743,27 @@ export function importBoard(text, name, rules, options = {}) {
   );
   if (children(root, "arc").some((n) => !rippedUp(n)))
     throw Error("Curved tracks are not supported yet.");
+  for (const zone of zones) {
+    // KiCad writes a zone's holes as further `polygon` nodes after its outline.
+    const [outline, ...cutouts] = children(zone, "polygon");
+    if (child(zone, "keepout") || !outline) continue;
+    if (cutouts.length)
+      warnings.push("Copper zone cutouts are ignored for routing and preserved in downloads.");
+    const name = netName(zone),
+      polygon = zoneCorners(outline);
+    const named = (child(zone, "layers") ?? child(zone, "layer"))?.values.slice(1) ?? [];
+    for (const layerName of named)
+      if (!["*.Cu", "F&B.Cu"].includes(layerName) && couldBeCopper(layerName)) layerIndex(layerName);
+    for (const layer of layers) {
+      const isInner = layer.index > 0 && layer.index < layers.length - 1;
+      if (!named.includes(layer.name) && !named.includes("*.Cu") && (isInner || !named.includes("F&B.Cu")))
+        continue;
+      if (isInner && layer.type === "signal")
+        warnings.push(`${layer.name} holds a copper zone but is a signal layer, so the zone connects its net only if zones cover most of the layer. Set its type to power in KiCad to make it a plane layer.`);
+      conductionAreas.push({netName: name, layerIndex: layer.index, isObstacle: false, polygon});
+      nets.find((net) => net.name === name).containsPlane = true;
+    }
+  }
   const embedded = children(root, "net_class");
   const netClasses = embeddedNetClasses(root);
   const classNames = new Set();
@@ -889,17 +919,32 @@ export function renderSvg(input, routed = input.board) {
 
 // Returns null when the board cannot be imported, so the preview can still
 // render a board the router would reject.
-export function netsForSelection(text, name, rules) {
+export function selectionOptions(text, name, rules) {
+  let board;
   try {
-    const { board } = importBoard(text, name, rules, {
+    ({ board } = importBoard(text, name, rules, {
       ripUpRouting: true,
       rebuildZones: true,
-    });
-    return board.nets.map((net) => ({
-      name: net.name,
-      className: net.className,
     }));
   } catch {
-    return null;
+    return { nets: null, pourLayers: [] };
   }
+  const poured = new Set(
+    board.conductionAreas
+      .filter((area) => !area.isObstacle && area.netName)
+      .map((area) => area.layerIndex),
+  );
+  return {
+    nets: board.nets.map((net) => ({
+      name: net.name,
+      className: net.className,
+    })),
+    pourLayers: board.layers
+      .filter((_, index) => poured.has(index))
+      .map((layer) => layer.name),
+  };
 }
+export const netsForSelection = (text, name, rules) =>
+  selectionOptions(text, name, rules).nets;
+export const pourLayersForSelection = (text, name, rules) =>
+  selectionOptions(text, name, rules).pourLayers;

@@ -56,6 +56,10 @@ impl BoardRules {
         &self.layer_structure
     }
 
+    pub fn layer_structure_mut(&mut self) -> &mut LayerStructure {
+        &mut self.layer_structure
+    }
+
     pub fn default_clearance_class() -> usize {
         1
     }

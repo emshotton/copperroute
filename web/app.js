@@ -71,6 +71,46 @@ function showNets(nets) {
   }
   updateNetSummary();
 }
+function ignoredPourLayers() {
+  return [...$("pour-list").querySelectorAll("input")]
+    .filter((box) => !box.checked)
+    .map((box) => box.value);
+}
+function updatePourSummary() {
+  const boxes = [...$("pour-list").querySelectorAll("input")],
+    names = (checked) =>
+      boxes.filter((box) => box.checked === checked).map((box) => box.value).join(", "),
+    used = names(true),
+    ignored = names(false);
+  $("pour-summary").textContent = `Copper pours — ${[
+    used && `in use on ${used}`,
+    ignored && `ignored on ${ignored}`,
+  ]
+    .filter(Boolean)
+    .join(" · ")}`;
+}
+function showPours(layers) {
+  const list = $("pour-list");
+  list.replaceChildren();
+  $("pour-panel").hidden = !layers?.length;
+  $("pour-panel").open = false;
+  if (!layers?.length) return;
+  for (const layer of layers) {
+    const item = document.createElement("li"),
+      label = document.createElement("label"),
+      box = document.createElement("input"),
+      name = document.createElement("span");
+    box.type = "checkbox";
+    box.checked = true;
+    box.value = layer;
+    box.onchange = updatePourSummary;
+    name.textContent = layer;
+    label.append(box, name);
+    item.append(label);
+    list.append(item);
+  }
+  updatePourSummary();
+}
 function showCredit(credit) {
   const box = $("example-credit");
   box.replaceChildren();
@@ -193,6 +233,7 @@ function select(file) {
   embeddedRules = null;
   selected = null;
   showNets(null);
+  showPours(null);
   showMetrics(null);
   updateRuleControls();
   $("route").disabled = true;
@@ -225,7 +266,10 @@ function select(file) {
       embeddedRules = data.embeddedRules;
       updateRuleControls();
     }
-    if (data.type === "ready") showNets(data.nets);
+    if (data.type === "ready") {
+      showNets(data.nets);
+      showPours(data.pourLayers);
+    }
     if (data.type === "done" || data.type === "error") {
       active.terminate();
       previewWorker = null;
@@ -432,6 +476,7 @@ $("settings").onsubmit = async (e) => {
         rebuildZones: $("rebuild-zones").checked,
         allowViaInPad: $("allow-via-in-pad").checked,
         nets: netSelection(),
+        ignorePourLayers: ignoredPourLayers(),
         passes: Number($("passes").value),
         seconds: Number($("seconds").value),
       });

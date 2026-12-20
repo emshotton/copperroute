@@ -91,8 +91,7 @@ fn polygon_key(polygon: &serde_json::Value) -> (i64, i64) {
 /// - top-level `allowSolderMaskBridgesInFootprints` (bool, KiCadBoardJson): the same sharing with
 ///   `kicad::writer::write` applies to this field too; `importBoard` always writes it.
 /// - `nets[N].containsPlane` (bool, NetJson): the same DTO is shared with `write`, where a true
-///   value is load-bearing output; `importBoard` never populates this at all, so on the import
-///   path it is always false on the Rust side.
+///   value is load-bearing output; `importBoard` writes it only for nets with a copper zone.
 /// - top-level `clearanceRules` (array, KiCadBoardJson): `read_board_json` treats a missing list
 ///   as a hard error (it mimics a Java `NullPointerException`), so `read_pcb` must always produce
 ///   `[]`; `importBoard`'s DTO has no such field.

@@ -143,6 +143,9 @@ pub fn load(request: &LoadRequest) -> Result<Loaded, OpError> {
         Some(&board),
         &host,
     )?;
+    parsed
+        .warnings
+        .extend(unknown_pour_layer_warnings(&board, &settings));
     copper_core::apply_router_settings_for_loaded_board(&mut board, &mut settings);
     copper_core::apply_immediate_post_load_processing(&mut board);
 
@@ -176,6 +179,30 @@ pub fn load(request: &LoadRequest) -> Result<Loaded, OpError> {
         settings,
         warnings: parsed.warnings,
     })
+}
+
+fn unknown_pour_layer_warnings(
+    board: &Board,
+    settings: &copper_settings::RouterSettings,
+) -> Vec<String> {
+    let names: Vec<&str> = board
+        .layer_structure()
+        .layers
+        .iter()
+        .map(|layer| layer.name.as_str())
+        .collect();
+    settings
+        .get_ignore_pour_layers()
+        .iter()
+        .filter(|ignored| !names.contains(&ignored.as_str()))
+        .map(|ignored| {
+            format!(
+                "ignore_pour_layers names {ignored}, which is not a layer of this board; its \
+                 layers are {}.",
+                names.join(", ")
+            )
+        })
+        .collect()
 }
 
 fn read_scheduler_rules(job: &RoutingJob, explicit: Option<&Path>) -> Option<Vec<u8>> {

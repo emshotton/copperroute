@@ -354,6 +354,14 @@ fn settings_for(copper: Option<f64>, hole: f64) -> RouterSettings {
     settings
 }
 
+/// The jar trusts a pour on a signal layer as a connection and the port sets it aside, so
+/// replaying the jar's transcript has to skip that step.
+fn apply_settings_as_the_jar_does(board: &mut Board, settings: &mut RouterSettings) {
+    settings.set_layer_count(board.get_layer_count());
+    settings.apply_board_specific_optimizations(board);
+    copper_router::pipeline::apply_clearance_settings(board, settings);
+}
+
 #[test]
 fn the_p8t3_transcript_replays_cell_for_cell() {
     let transcript = parse_transcript();
@@ -419,20 +427,20 @@ fn the_p8t3_transcript_replays_cell_for_cell() {
                         "after_router_settings" => {
                             let mut board = pristine_parsed.clone();
                             let mut settings = settings_for(case.copper, case.hole);
-                            apply_router_settings_for_loaded_board(&mut board, &mut settings);
+                            apply_settings_as_the_jar_does(&mut board, &mut settings);
                             (board, previous.as_ref())
                         }
                         "after_post_load" => {
                             let mut board = pristine_parsed.clone();
                             let mut settings = settings_for(case.copper, case.hole);
-                            apply_router_settings_for_loaded_board(&mut board, &mut settings);
+                            apply_settings_as_the_jar_does(&mut board, &mut settings);
                             apply_immediate_post_load_processing(&mut board);
                             (board, previous.as_ref())
                         }
                         "after_second_hole_override" => {
                             let mut board = pristine_parsed.clone();
                             let mut settings = settings_for(case.copper, case.hole);
-                            apply_router_settings_for_loaded_board(&mut board, &mut settings);
+                            apply_settings_as_the_jar_does(&mut board, &mut settings);
                             apply_immediate_post_load_processing(&mut board);
                             board.apply_hole_clearance_override(case.hole);
                             (board, previous.as_ref())

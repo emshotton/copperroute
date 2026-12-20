@@ -856,8 +856,15 @@ impl AutorouteEngine {
             );
         };
 
-        if !ctrl.layer_active[autoroute_result.start_layer]
-            || !ctrl.layer_active[autoroute_result.target_layer]
+        let is_plane = |item: Option<ItemId>| {
+            item.is_some_and(|id| matches!(board.get_item(id), Some(Item::ConductionArea(_))))
+        };
+        let may_end_on = |layer: usize, item: Option<ItemId>| {
+            ctrl.layer_active[layer]
+                || (!board.layer_structure().layers[layer].is_signal && is_plane(item))
+        };
+        if !may_end_on(autoroute_result.start_layer, autoroute_result.start_item)
+            || !may_end_on(autoroute_result.target_layer, autoroute_result.target_item)
         {
             return AutorouteAttemptResult::with_details(
                 AutorouteAttemptState::Failed,

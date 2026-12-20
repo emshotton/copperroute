@@ -1,4 +1,6 @@
-use copper_dsn::kicad::pcb::routing::{check_zones, read_copper_graphics, read_traces, read_vias};
+use copper_dsn::kicad::pcb::routing::{
+    check_zones, read_copper_graphics, read_planes, read_traces, read_vias,
+};
 use copper_dsn::kicad::pcb::structure::{Layers, NetTable};
 use copper_dsn::kicad::sexpr::parse;
 
@@ -69,8 +71,32 @@ fn it_rejects_a_blind_via() {
     );
 }
 
+const SQUARE: &str = "(polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))";
+
+const FOUR_LAYERS: &str =
+    r#"(layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" power) (31 "B.Cu" signal))"#;
+
+fn planes_of(
+    layers: &str,
+    body: &str,
+) -> (Vec<copper_dsn::kicad::ConductionAreaJson>, Vec<String>) {
+    let text = format!("(kicad_pcb (version 20241229) {layers} (net 1 \"GND\") {body})");
+    let root = parse(&text).expect("it parses");
+    let layers = Layers::read(&root).expect("layers");
+    let nets = NetTable::read(&root).expect("nets");
+    let mut warnings = Vec::new();
+    let planes = read_planes(&root, &layers, &nets, &mut warnings).expect("planes");
+    (planes, warnings)
+}
+
+fn plane_layers(zone_layers: &str) -> Vec<i32> {
+    let zone = format!("(zone (net 1) {zone_layers} {SQUARE})");
+    let (planes, _) = planes_of(FOUR_LAYERS, &zone);
+    planes.iter().map(|plane| plane.layerIndex).collect()
+}
+
 #[test]
-fn it_warns_about_copper_zones_without_routing_against_them() {
+fn it_warns_that_a_copper_zone_is_assumed_solid() {
     let root = root_of(r#"(zone (net 1) (layer "F.Cu"))"#);
     let nets = NetTable::read(&root).expect("nets");
     let mut warnings = Vec::new();
@@ -78,10 +104,102 @@ fn it_warns_about_copper_zones_without_routing_against_them() {
     assert_eq!(
         warnings,
         vec![
-            "1 copper zones will be preserved with their fill cache removed. Routing uses \
-             tracks only; refill zones in KiCad (B), then run DRC."
+            "1 copper zones are read as pours and preserved with their fill cache \
+             removed. Refill zones in KiCad (B), then run DRC: tracks can split a fill and leave \
+             pads unconnected."
         ]
     );
+}
+
+#[test]
+fn a_copper_zone_becomes_a_plane_other_nets_may_cross() {
+    let (planes, _) = planes_of(
+        LAYERS,
+        &format!(r#"(zone (net 1) (layer "B.Cu") {SQUARE})"#),
+    );
+    assert_eq!(planes.len(), 1);
+    assert_eq!(planes[0].netName.as_deref(), Some("GND"));
+    assert_eq!(planes[0].layerIndex, 1);
+    assert!(!planes[0].isObstacle);
+    let corners: Vec<(f64, f64)> = planes[0]
+        .polygon
+        .iter()
+        .flatten()
+        .map(|point| (point.x, point.y))
+        .collect();
+    assert_eq!(
+        corners,
+        [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+    );
+}
+
+#[test]
+fn a_zone_becomes_one_plane_per_layer_it_names() {
+    assert_eq!(plane_layers(r#"(layers "F.Cu" "In2.Cu")"#), [0, 2]);
+    assert_eq!(plane_layers(r#"(layers "*.Cu")"#), [0, 1, 2, 3]);
+    assert_eq!(plane_layers(r#"(layers "F&B.Cu")"#), [0, 3]);
+}
+
+#[test]
+fn a_keepout_is_not_a_plane() {
+    let (planes, _) = planes_of(
+        LAYERS,
+        &format!(r#"(zone (layer "F.Cu") (keepout (tracks allowed) (vias allowed)) {SQUARE})"#),
+    );
+    assert!(planes.is_empty());
+}
+
+#[test]
+fn a_curved_zone_edge_is_flattened_in_place() {
+    let (planes, _) = planes_of(
+        LAYERS,
+        r#"(zone (net 1) (layer "F.Cu") (polygon (pts (xy 0 0) (arc (start 10 0) (mid 15 5) (end 10 10)) (xy 0 10))))"#,
+    );
+    let polygon = planes[0].polygon.as_ref().expect("a polygon");
+    assert!(polygon.len() > 5, "the arc is sampled: {polygon:?}");
+    let farthest = polygon.iter().map(|point| point.x).fold(0.0, f64::max);
+    assert!(
+        (farthest - 15.0).abs() < 0.01,
+        "the bulge is kept: {farthest}"
+    );
+    assert_eq!((polygon[0].x, polygon[0].y), (0.0, 0.0));
+    let last = polygon.last().expect("a last corner");
+    assert_eq!((last.x, last.y), (0.0, 10.0));
+}
+
+#[test]
+fn a_zone_cutout_is_reported_rather_than_read_as_more_copper() {
+    let hole = "(polygon (pts (xy 2 2) (xy 4 2) (xy 4 4)))";
+    let (planes, warnings) = planes_of(
+        LAYERS,
+        &format!(r#"(zone (net 1) (layer "F.Cu") {SQUARE} {hole})"#),
+    );
+    assert_eq!(planes.len(), 1);
+    assert_eq!(
+        warnings,
+        ["Copper zone cutouts are ignored for routing and preserved in downloads."]
+    );
+}
+
+#[test]
+fn a_plane_on_an_inner_signal_layer_warns_that_tracks_may_split_it() {
+    let warnings = |layer: &str| {
+        planes_of(
+            FOUR_LAYERS,
+            &format!(r#"(zone (net 1) (layer "{layer}") {SQUARE})"#),
+        )
+        .1
+    };
+    assert_eq!(
+        warnings("In1.Cu"),
+        [
+            "In1.Cu holds a copper zone but is a signal layer, so the zone connects its net only \
+             if zones cover most of the layer. Set its type to power in KiCad to make it a plane \
+             layer."
+        ]
+    );
+    assert!(warnings("In2.Cu").is_empty());
+    assert!(warnings("F.Cu").is_empty());
 }
 
 #[test]

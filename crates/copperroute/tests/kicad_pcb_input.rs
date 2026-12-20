@@ -60,7 +60,7 @@ fn it_prints_the_loaders_warnings_when_inspecting_a_kicad_board() {
     let (_, stderr, code) = run(&["info", &board.to_string_lossy()]);
     assert_eq!(code, 0, "info failed: {stderr}");
     assert!(
-        stderr.contains("copper zones will be preserved with their fill cache removed"),
+        stderr.contains("copper zones are read as pours"),
         "expected read_pcb's zone warning on stderr, got:\n{stderr}"
     );
     assert!(
@@ -128,5 +128,86 @@ fn it_routes_a_kicad_board_to_a_session_that_actually_connects_the_nets() {
     assert!(
         session.contains("Signal") && session.contains("Return"),
         "the session should name both nets from web/example.kicad_pcb, got:\n{session}"
+    );
+}
+
+/// A pour only makes an inner layer a plane while that layer carries no tracks.
+fn nano_without_inner_layer_tracks() -> String {
+    let routed = std::fs::read_to_string(
+        testkit::workspace_root().join("web/examples/easyduino/nano.kicad_pcb"),
+    )
+    .expect("the example board is readable");
+    let mut kept = String::new();
+    let mut segment: Option<String> = None;
+    for line in routed.lines() {
+        match &mut segment {
+            None if line == "\t(segment" => segment = Some(format!("{line}\n")),
+            None => {
+                kept.push_str(line);
+                kept.push('\n');
+            }
+            Some(block) => {
+                block.push_str(line);
+                block.push('\n');
+                if line == "\t)" {
+                    let block = segment.take().expect("a segment is open");
+                    if !block.contains("(layer \"In") {
+                        kept.push_str(&block);
+                    }
+                }
+            }
+        }
+    }
+    kept
+}
+
+fn plane_nets(settings_dir: &str, ignored: &[&str]) -> (Vec<String>, String) {
+    let dir = scratch(settings_dir);
+    let board = dir.join("nano.kicad_pcb");
+    std::fs::write(&board, nano_without_inner_layer_tracks()).expect("the board is written");
+    let settings = dir.join("settings.json");
+    std::fs::write(
+        &settings,
+        serde_json::json!({ "router": { "ignore_pour_layers": ignored } }).to_string(),
+    )
+    .expect("the settings file is written");
+    let (stdout, stderr, code) = run(&[
+        "--settings",
+        &settings.to_string_lossy(),
+        "info",
+        &board.to_string_lossy(),
+    ]);
+    assert_eq!(code, 0, "info failed: {stderr}");
+    let summary: serde_json::Value = serde_json::from_str(&stdout).expect("info emits JSON");
+    let mut nets: Vec<String> = summary["nets"]
+        .as_array()
+        .expect("nets")
+        .iter()
+        .filter(|net| net["contains_plane"] == true)
+        .map(|net| net["name"].as_str().expect("a name").to_string())
+        .collect();
+    nets.sort();
+    (nets, stderr)
+}
+
+#[test]
+fn zones_make_their_nets_plane_nets_unless_their_layers_are_ignored() {
+    assert_eq!(plane_nets("pours-all", &[]).0, ["+5V", "GND"]);
+    assert_eq!(
+        plane_nets("pours-outer", &["F.Cu", "B.Cu"]).0,
+        ["+5V", "GND"]
+    );
+    assert_eq!(plane_nets("pours-in1", &["In1.Cu"]).0, ["+5V"]);
+    assert_eq!(plane_nets("pours-5v", &["F.Cu", "In2.Cu"]).0, ["GND"]);
+}
+
+#[test]
+fn an_unknown_ignored_pour_layer_is_reported() {
+    let (nets, stderr) = plane_nets("pours-typo", &["F.Cuu"]);
+    assert_eq!(nets, ["+5V", "GND"]);
+    assert!(
+        stderr.contains("ignore_pour_layers names F.Cuu")
+            && stderr.contains("F.Cu, In1.Cu, In2.Cu, B.Cu"),
+        "expected the unknown layer and the real ones on stderr, got:\n{stderr}"
     );
 }

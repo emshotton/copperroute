@@ -18,7 +18,9 @@ pub use airline::{calculate_airline, calculate_item_distance};
 pub use batch_autorouter::BatchAutorouter;
 pub use batch_loop::{AutorouteBatchLoop, BatchLoopExit, BatchLoopResult, StagnationStep};
 pub use board_history::{BoardHistory, BoardHistoryEntry};
-pub use board_prep::{prepare_board, raise_to_project_minimums};
+pub use board_prep::{
+    apply_clearance_settings, prepare_board, prepare_pours, raise_to_project_minimums,
+};
 pub use connection_budget::{ConnectionBudget, DEFAULT_CONNECTION_SEARCH_STEPS};
 pub use counters::RouterCounters;
 pub use failure_log::{ItemFailureInfo, RoutingFailureLog};

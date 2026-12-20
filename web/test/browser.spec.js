@@ -605,6 +605,46 @@ test("routes only the nets left selected in the panel", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+const signalPour =
+  '(zone (net 1) (net_name "Signal") (layer "B.Cu") (polygon (pts (xy 100 100) (xy 130 100) (xy 130 125) (xy 100 125))))';
+const routedDownload = async (page) => {
+  await page.locator("#route").click();
+  await expect(page.locator("#pcb")).toBeVisible({ timeout: 80000 });
+  const download = page.waitForEvent("download");
+  await page.locator("#pcb").click();
+  return readFileSync(await (await download).path(), "utf8");
+};
+const signalTracks = (output) =>
+  [...output.matchAll(/\(segment\b[^\n]*\(net 1\)/g)].length;
+const loadPouredBoard = async (page) => {
+  await page.goto("/");
+  const text = readFileSync("example.kicad_pcb", "utf8").replace("(footprint", signalPour + " (footprint");
+  await page.locator("#file").setInputFiles({ name: "poured.kicad_pcb", mimeType: "text/plain", buffer: Buffer.from(text) });
+  await expect(page.locator("#pour-summary")).toHaveText("Copper pours — in use on B.Cu");
+};
+
+test("a pour on an outer layer leaves its net routed as tracks", async ({ page }) => {
+  await loadPouredBoard(page);
+  expect(signalTracks(await routedDownload(page))).toBeGreaterThan(0);
+});
+
+test("unticking a pour layer routes its net as tracks and keeps the zone", async ({ page }) => {
+  await loadPouredBoard(page);
+  await page.locator("#pour-panel > summary").click();
+  await page.locator('#pour-list input[value="B.Cu"]').uncheck();
+  await expect(page.locator("#pour-summary")).toHaveText("Copper pours — ignored on B.Cu");
+  const output = await routedDownload(page);
+  expect(signalTracks(output)).toBeGreaterThan(0);
+  expect(output).toContain('(zone (net 1) (net_name "Signal") (layer "B.Cu")');
+});
+
+test("the pour panel stays hidden for a board without pours", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#file").setInputFiles("example.kicad_pcb");
+  await expect(page.locator("#net-panel")).toBeVisible();
+  await expect(page.locator("#pour-panel")).toBeHidden();
+});
+
 test("board rules collapse into a panel naming the active rule source", async ({
   page,
 }) => {
