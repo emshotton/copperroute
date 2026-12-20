@@ -627,6 +627,7 @@ fn field_kinds_match_the_java_field_types() {
             ("trace_pull_tight_accuracy", I32),
             ("vias_allowed", Bool),
             ("automatic_neckdown", Bool),
+            ("ignore_pour_layers", StringVec),
             ("optimizer", Nested),
             ("scoring", Nested),
             ("max_threads", I32),

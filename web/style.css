@@ -521,14 +521,16 @@ input:disabled {
   border: 1px solid #dce4df;
   border-radius: 4px;
 }
-#net-list {
+#net-list,
+#pour-list {
   list-style: none;
   margin: 8px 0 0;
   padding: 0;
   max-height: 190px;
   overflow-y: auto;
 }
-#net-list label {
+#net-list label,
+#pour-list label {
   display: flex;
   gap: 8px;
   align-items: baseline;

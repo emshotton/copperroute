@@ -57,7 +57,9 @@ a path rather than a parsed object.
 
 `--set` names a field by its path under `router.`; `copperroute mcp`'s
 `list_settings` tool prints every field with a description and the defaults
-in force. The `--settings` file has the same shape:
+in force. `--set router.ignore_pour_layers=In1.Cu` makes the router disregard
+the copper pours on that layer, for an inner layer that would otherwise be
+kept as a plane. The `--settings` file has the same shape:
 `{"router": {"scoring": {"via_costs": 77}}}`. No settings file is read
 without the flag.
 

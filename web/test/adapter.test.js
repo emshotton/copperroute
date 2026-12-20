@@ -5,6 +5,7 @@ import {
   importBoard,
   exportBoard,
   netsForSelection,
+  pourLayersForSelection,
   parse,
   renderSvg,
 } from "../kicad.js";
@@ -167,7 +168,15 @@ test("zone rebuild preserves zone definitions and removes only cached fill", () 
   assert.ok(output.includes("(zone (net 1)"));
   assert.ok(output.includes("(polygon (pts (xy 101 101)"));
   assert.ok(!output.includes("filled_polygon"));
-  assert.equal(input.board.conductionAreas.length, 0);
+  assert.deepEqual(input.board.conductionAreas, [{
+    netName: "Signal", layerIndex: 0, isObstacle: false,
+    polygon: [{x: 101, y: 101}, {x: 129, y: 101}, {x: 129, y: 124}],
+  }]);
+  assert.deepEqual(
+    input.board.nets.filter((net) => net.containsPlane).map((net) => net.name),
+    ["Signal"],
+  );
+  assert.ok(input.warnings.some((w) => w.startsWith("1 copper zones are read as pours")));
   assert.throws(() => load(text), /Copper zones and keepouts/);
 });
 
@@ -451,6 +460,30 @@ test("offers every board net with its class for selection", () => {
 
 test("offers no net selection for a board that cannot be imported", () => {
   assert.equal(netsForSelection("(kicad_pcb)", "broken", rules), null);
+});
+
+const pourOn = (layers) =>
+  `(zone (net 1) (layers ${layers}) (polygon (pts (xy 101 101) (xy 129 101) (xy 129 124))))`;
+
+test("offers the layers that carry a copper pour, in stack order", () => {
+  const text = source.replace("(setup", pourOn('"B.Cu" "F.Cu"') + " (setup");
+  assert.deepEqual(pourLayersForSelection(text, "pours", rules), ["F.Cu", "B.Cu"]);
+});
+
+test("offers a layer once however many pours it carries", () => {
+  const text = source.replace("(setup", pourOn('"B.Cu"') + pourOn('"B.Cu"') + " (setup");
+  assert.deepEqual(pourLayersForSelection(text, "pours", rules), ["B.Cu"]);
+});
+
+test("a keepout is not offered as a pour layer", () => {
+  const keepout =
+    '(zone (layers "F.Cu") (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour not_allowed) (footprints allowed)) (polygon (pts (xy 110 110) (xy 112 110) (xy 112 112))))';
+  const text = source.replace("(setup", keepout + " (setup");
+  assert.deepEqual(pourLayersForSelection(text, "keepout", rules), []);
+});
+
+test("offers no pour layers for a board that cannot be imported", () => {
+  assert.deepEqual(pourLayersForSelection("(kicad_pcb)", "broken", rules), []);
 });
 
 const arcSource = source.replace(

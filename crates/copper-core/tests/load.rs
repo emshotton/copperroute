@@ -240,8 +240,9 @@ fn a_kicad_pcb_inputs_read_pcb_warnings_reach_the_parsed_board() {
     assert_eq!(
         parsed.warnings,
         vec![
-            "3 copper zones will be preserved with their fill cache removed. Routing uses \
-             tracks only; refill zones in KiCad (B), then run DRC."
+            "3 copper zones are read as pours and preserved with their fill cache \
+             removed. Refill zones in KiCad (B), then run DRC: tracks can split a fill and leave \
+             pads unconnected."
                 .to_string(),
             "Curved board edges are approximated within 0.005 mm for routing; the original \
              outline is preserved in downloads."
@@ -251,6 +252,14 @@ fn a_kicad_pcb_inputs_read_pcb_warnings_reach_the_parsed_board() {
                 .to_string(),
             "Slots retain their copper pad geometry; slot-specific drill checks \
              require KiCad DRC. Original slots are preserved in downloads."
+                .to_string(),
+            "In1.Cu holds a copper zone but is a signal layer, so the zone connects its net only \
+             if zones cover most of the layer. Set its type to power in KiCad to make it a plane \
+             layer."
+                .to_string(),
+            "In2.Cu holds a copper zone but is a signal layer, so the zone connects its net only \
+             if zones cover most of the layer. Set its type to power in KiCad to make it a plane \
+             layer."
                 .to_string(),
         ],
         "read_pcb's own warnings must reach the caller through ParsedBoard, not just \

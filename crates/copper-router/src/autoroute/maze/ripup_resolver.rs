@@ -9,6 +9,7 @@ use crate::autoroute::maze::{
 use crate::autoroute::path::Connection;
 
 const FANOUT_COST_CONSTANT: f64 = 20000.0;
+const POUR_BACKED_RIPUP_COST_FACTOR: f64 = 0.25;
 
 pub struct MazeRipupResolver;
 
@@ -106,6 +107,9 @@ impl MazeRipupResolver {
         match board.get_item(obstacle_item) {
             Some(Item::Trace(obstacle_trace)) => {
                 cost_factor = f64::from(obstacle_trace.get_half_width());
+                if board.is_trace_backed_by_pour(obstacle_trace) {
+                    cost_factor *= POUR_BACKED_RIPUP_COST_FACTOR;
+                }
                 if preserve_fanout_protection {
                     fanout_via_cost_factor =
                         Self::calc_fanout_via_ripup_cost_factor(board, obstacle_item);

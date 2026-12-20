@@ -71,10 +71,10 @@ Ported from `importBoard` in `web/kicad.js`, which is the working reference:
   cutouts, rejection of separate outlines and unclosed edges.
 - Copper text and footprint copper rectangles, reserved as rectangular obstacle
   conduction areas.
-- Zones: validated and counted, not routed against. Copper zones and
-  track/via-permitting keepouts pass through as warnings; KiCad refills them
-  afterwards. This matches the DSN path, which also carries no zones — KiCad's
-  own Specctra export drops them.
+- Zones: copper zones are read as planes on each layer they name. This matches
+  the DSN path, where KiCad's own Specctra export writes them as `(plane …)`
+  scopes. Keepouts that permit tracks and vias pass through as warnings. KiCad
+  refills zones afterwards.
 - Footprints to components and pads: one component per pad, carrying absolute
   placement and angle, because the DTO has component rotation but not pad
   rotation. Roundrect ratio, custom convex pads including stroke radius, plated
@@ -149,6 +149,6 @@ with the most independent logic.
 
 ## Out of scope
 
-Writing a routed `.kicad_pcb`. Retiring the JS adapter. Copper zone routing.
+Writing a routed `.kicad_pcb`. Retiring the JS adapter. Filling copper zones.
 The `--kicad-board` side-load flag. Anything that changes routing behaviour,
 including the mask keepout itself.

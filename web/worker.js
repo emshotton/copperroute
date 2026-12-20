@@ -1,5 +1,5 @@
 import { EXAMPLES, modificationNotice, svgNotice } from "./examples.js";
-import { importBoard, exportBoard, netsForSelection, parse, embeddedNetClasses } from "./kicad.js";
+import { importBoard, exportBoard, selectionOptions, parse, embeddedNetClasses } from "./kicad.js";
 import { previewBoard, previewLayers } from "./preview.js";
 import { applyProject } from "./project.js";
 async function boardAirlines(board) {
@@ -39,7 +39,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({
         type: "ready",
         embeddedRules: embeddedNetClasses(parse(data.text)).find((c) => c.name === "Default"),
-        nets: netsForSelection(data.text, data.name, data.rules),
+        ...selectionOptions(data.text, data.name, data.rules),
       });
       // The board is already on screen; its ratsnest costs a WASM load, so it follows separately.
       const { board } = importBoard(data.text, data.name, data.rules, {
@@ -66,6 +66,10 @@ self.onmessage = async ({ data }) => {
     if (data.nets)
       input.warnings.push(
         `Routing restricted to ${data.nets.length} of ${input.board.nets.length} nets; the unselected nets keep their existing copper and stay unrouted.`,
+      );
+    if (data.ignorePourLayers?.length)
+      input.warnings.push(
+        `Copper pours on ${data.ignorePourLayers.join(" and ")} are ignored; their nets are routed as tracks.`,
       );
     input.routingLayers = EXAMPLES[data.example]?.routingLayers;
     if (input.routingLayers)
@@ -105,6 +109,7 @@ self.onmessage = async ({ data }) => {
         },
         input.routingLayers ? JSON.stringify(input.routingLayers) : "",
         data.nets ? JSON.stringify(data.nets) : "",
+        data.ignorePourLayers?.length ? JSON.stringify(data.ignorePourLayers) : "",
       ),
     );
     const pcb = modificationNotice(

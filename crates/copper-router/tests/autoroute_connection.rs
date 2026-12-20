@@ -823,6 +823,66 @@ fn an_inactive_layer_fails_with_javas_message() {
     assert_rows_match("inactive", &rows);
 }
 
+fn pad_over_an_inner_plane(inner_layer_type: &str) -> Board {
+    let json = format!(
+        r#"{{"resolution":10000,
+            "layers":[{{"index":0,"name":"F.Cu","type":"signal"}},
+                      {{"index":1,"name":"In1.Cu","type":"{inner_layer_type}"}},
+                      {{"index":2,"name":"B.Cu","type":"signal"}}],
+            "netClasses":[{{"name":"Default","clearance":0.2,"traceWidth":0.25,
+                            "viaDiameter":0.6,"viaDrill":0.3}}],
+            "nets":[{{"id":1,"name":"GND","className":"Default","containsPlane":true}}],
+            "outline":{{"ordered":true,"clearance":0.2,
+                "corners":[{{"x":0,"y":0}},{{"x":20,"y":0}},{{"x":20,"y":20}},{{"x":0,"y":20}}]}},
+            "components":[{{"reference":"C1","position":{{"x":10,"y":10}},"pads":[
+                {{"name":"1","netName":"GND","shape":"rect","position":{{"x":0,"y":0}},
+                  "size":{{"x":1,"y":1}},"layers":["F.Cu"]}}]}}],
+            "conductionAreas":[{{"netName":"GND","layerIndex":1,
+                "polygon":[{{"x":1,"y":1}},{{"x":19,"y":1}},{{"x":19,"y":19}},{{"x":1,"y":19}}]}}]}}"#
+    );
+    match copper_dsn::kicad::read_board(&json, None) {
+        copper_dsn::BoardReadResult::Success {
+            board: Some(board), ..
+        } => *board,
+        other => panic!("the fixture must load: {other:?}"),
+    }
+}
+
+fn assert_the_pad_drops_a_via_to_the_plane(inner_layer_type: &str) {
+    let mut board = pad_over_an_inner_plane(inner_layer_type);
+    let pad = board.get_pins()[0];
+    let result = route_once(
+        &mut board,
+        &mut None,
+        pad.0,
+        1,
+        &mut BTreeSet::new(),
+        &mut BTreeMap::new(),
+        &Stop::never(),
+    );
+    assert_eq!(result.state, AutorouteAttemptState::Routed, "{result}");
+    assert_eq!(board.get_vias().len(), 1);
+    let ctx = board.ctx();
+    assert!(
+        board
+            .get_traces()
+            .into_iter()
+            .filter_map(|id| board.get_item(id))
+            .all(|trace| trace.first_layer(&ctx) == 0),
+        "no track may land on the plane layer"
+    );
+}
+
+#[test]
+fn a_pad_drops_a_via_to_a_plane_on_a_signal_layer() {
+    assert_the_pad_drops_a_via_to_the_plane("signal");
+}
+
+#[test]
+fn a_pad_drops_a_via_to_a_plane_on_a_power_layer() {
+    assert_the_pad_drops_a_via_to_the_plane("plane");
+}
+
 #[test]
 fn skipped_has_no_producer_because_connection_items_is_never_null() {
     let source = include_str!("../src/autoroute/maze/engine.rs");

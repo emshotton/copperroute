@@ -374,18 +374,19 @@ impl<'a> BatchAutorouter<'a> {
         }
 
         let mut cache = ItemDistanceCache::default();
-        let mut keyed: Vec<(f64, (ItemId, i32))> = autoroute_item_list
+        let mut keyed: Vec<(bool, f64, (ItemId, i32))> = autoroute_item_list
             .iter()
             .map(|entry| {
                 (
+                    board.has_backing_pour(entry.1),
                     calculate_item_distance_cached(board, entry.0, &mut cache),
                     *entry,
                 )
             })
             .collect();
-        keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+        keyed.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let autoroute_item_list: Vec<(ItemId, i32)> =
-            keyed.into_iter().map(|(_, entry)| entry).collect();
+            keyed.into_iter().map(|(_, _, entry)| entry).collect();
 
         (autoroute_item_list, handled_items)
     }

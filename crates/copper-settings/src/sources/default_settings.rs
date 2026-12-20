@@ -45,6 +45,7 @@ impl DefaultSettings {
         settings.trace_pull_tight_accuracy = Some(500);
         settings.vias_allowed = Some(true);
         settings.automatic_neckdown = Some(true);
+        settings.ignore_pour_layers = Some(Vec::new());
         settings.save_intermediate_stages = Some(false);
         settings.ignore_net_classes = Some(Vec::new());
         settings.max_threads = Some(host.default_max_threads());

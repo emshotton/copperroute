@@ -14,6 +14,7 @@ applied becomes a `MergeReport::errors` entry. No static mutable state.
 
 `RouterSettings` is the root: `enabled`, `algorithm`, `max_passes`,
 `max_items`, `max_threads`, `vias_allowed`, `automatic_neckdown`,
+`ignore_pour_layers`,
 `strict_drc`, `trace_pull_tight_accuracy`, `copper_to_edge_clearance_um`,
 `hole_clearance_um`, `neck_width_um`, `job_timeout_string`,
 `result_json_path`, `ignore_net_classes`, `save_intermediate_stages`,

@@ -70,6 +70,8 @@ pub fn read_pcb(text: &str, name: &str, defaults: &NetClassJson) -> Result<Impor
         return Err(PcbError::new(SECTION, "No pads were found."));
     }
 
+    let planes = routing::read_planes(&root, &layers, &nets, &mut warnings)?;
+
     let traces = routing::read_traces(&root, &layers, &nets)?;
     let vias = routing::read_vias(&root, &layers, &nets)?;
 
@@ -82,7 +84,11 @@ pub fn read_pcb(text: &str, name: &str, defaults: &NetClassJson) -> Result<Impor
 
     let embedded_classes = root.children("net_class").count();
     let classes = structure::read_net_classes(&root, defaults)?;
-    let (board_nets, net_classes) = nets.finish(classes);
+    let (mut board_nets, net_classes) = nets.finish(classes);
+    for net in &mut board_nets {
+        net.containsPlane = planes.iter().any(|plane| plane.netName == net.name);
+    }
+    conduction_areas.extend(planes);
     if embedded_classes > 0 {
         warnings.push(format!(
             "Imported {embedded_classes} embedded KiCad net classes, including trace widths, \

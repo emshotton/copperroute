@@ -122,6 +122,18 @@ fn primitive_arrays_are_first_writer_wins() {
 }
 
 #[test]
+fn a_later_source_replaces_the_ignored_pour_layers_even_with_none() {
+    for layers in [vec!["B.Cu".to_string()], Vec::new()] {
+        let mut target = RouterSettings::default();
+        target.ignore_pour_layers = Some(vec!["F.Cu".to_string()]);
+        let mut source = RouterSettings::default();
+        source.ignore_pour_layers = Some(layers.clone());
+        source.copy_fields_into(&mut target, &mut MergeReport::default());
+        assert_eq!(target.ignore_pour_layers, Some(layers));
+    }
+}
+
+#[test]
 fn ignore_net_classes_follows_the_same_rule() {
     let mut target = RouterSettings::new();
     target.ignore_net_classes = Some(vec!["GND".to_string()]);
@@ -459,6 +471,7 @@ fn populated_router() -> RouterSettings {
     s.trace_pull_tight_accuracy = Some(46);
     s.vias_allowed = Some(true);
     s.automatic_neckdown = Some(true);
+    s.ignore_pour_layers = Some(vec!["F.Cu".to_string()]);
     s.optimizer = Some(populated_optimizer());
     s.scoring = Some(populated_scoring());
     s.max_threads = Some(47);

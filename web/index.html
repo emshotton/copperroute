@@ -184,6 +184,16 @@
               </div>
               <ul id="net-list"></ul>
             </details>
+            <details id="pour-panel" class="panel" hidden>
+              <summary><span id="pour-summary">Copper pours</span></summary>
+              <p class="hint">
+                A pour connects its net's pads only on an inner layer that
+                pours mostly cover. Elsewhere the net is routed with tracks,
+                after the other nets. Untick a layer to disregard its pours;
+                the zones stay in the download.
+              </p>
+              <ul id="pour-list"></ul>
+            </details>
             <button id="route" class="primary" disabled>Route board ↗</button
             ><button id="cancel" type="button" hidden>Cancel routing</button>
             <p class="warn">

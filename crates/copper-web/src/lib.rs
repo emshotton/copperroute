@@ -11,6 +11,7 @@ pub fn route_board(
     on_progress: js_sys::Function,
     routing_layers: &str,
     routing_nets: &str,
+    ignore_pour_layers: &str,
 ) -> Result<String, JsValue> {
     console_error_panic_hook::set_once();
     route(
@@ -21,6 +22,7 @@ pub fn route_board(
         on_progress,
         routing_layers,
         routing_nets,
+        ignore_pour_layers,
     )
     .map_err(|error| JsValue::from_str(&error))
 }
@@ -33,26 +35,13 @@ fn route(
     on_progress: js_sys::Function,
     routing_layers: &str,
     routing_nets: &str,
+    ignore_pour_layers: &str,
 ) -> Result<String, String> {
     if !(1..=100).contains(&passes) || !(1..=600).contains(&seconds) {
         return Err("Use 1–100 passes and a 1–600 second time limit".into());
     }
-    let mut settings = copper_settings::resolve_headless(
-        &copper_settings::SettingsInputs::default(),
-        None,
-        &copper_settings::HostEnvironment::with_processors(1),
-    );
-    settings.set_run_optimizer(false);
-    settings.set_max_passes(Some(passes as i32));
-    let mut loaded = copper_core::apply_parsed_board_result(
-        copper_dsn::kicad::read_board(json, None),
-        &mut settings,
-    )
-    .map_err(|error| error.to_string())?;
-    // A partial import must never silently become a downloadable board.
-    if !loaded.warnings.is_empty() {
-        return Err(loaded.warnings.join("\n"));
-    }
+    let mut settings = browser_settings(passes);
+    let mut loaded = load_board(json, &mut settings, ignore_pour_layers)?;
     if !project.is_empty() {
         copper_drc::apply_kicad_project(project, &mut loaded.board, &loaded.transform)
             .map_err(|error| error.to_string())?;
@@ -110,6 +99,45 @@ fn route(
         "passes": result.pipeline.router_passes_completed,
     })
     .to_string())
+}
+
+fn browser_settings(passes: u32) -> copper_settings::RouterSettings {
+    let mut settings = copper_settings::resolve_headless(
+        &copper_settings::SettingsInputs::default(),
+        None,
+        &copper_settings::HostEnvironment::with_processors(1),
+    );
+    settings.set_run_optimizer(false);
+    settings.set_max_passes(Some(passes as i32));
+    settings
+}
+
+fn load_board(
+    json: &str,
+    settings: &mut copper_settings::RouterSettings,
+    ignore_pour_layers: &str,
+) -> Result<copper_core::LoadedBoard, String> {
+    if !ignore_pour_layers.is_empty() {
+        let ignored: Vec<String> = serde_json::from_str(ignore_pour_layers)
+            .map_err(|error| format!("Invalid pour layers: {error}"))?;
+        settings.ignore_pour_layers = Some(ignored);
+    }
+    let loaded =
+        copper_core::apply_parsed_board_result(copper_dsn::kicad::read_board(json, None), settings)
+            .map_err(|error| error.to_string())?;
+    // A partial import must never silently become a downloadable board.
+    if !loaded.warnings.is_empty() {
+        return Err(loaded.warnings.join("\n"));
+    }
+    let layers = &loaded.board.layer_structure().layers;
+    if let Some(unknown) = settings
+        .get_ignore_pour_layers()
+        .iter()
+        .find(|name| !layers.iter().any(|layer| layer.name == **name))
+    {
+        return Err(format!("The board has no copper layer named {unknown}"));
+    }
+    Ok(loaded)
 }
 
 fn incomplete_on_unselected_nets(
@@ -320,6 +348,67 @@ mod tests {
             airline_details(&transform, &[airline]),
             serde_json::json!([{"net": 4, "from": [7.0, -10.0], "to": [4.0, -7.0]}])
         );
+    }
+
+    fn poured_board() -> String {
+        TWO_PADS_ON_ONE_NET
+            .replace(
+                r#"{"name":"B.Cu"}"#,
+                r#"{"name":"In1.Cu","type":"plane"},{"name":"B.Cu"}"#,
+            )
+            .replace(
+                r#""components":["#,
+                r#""nets":[{"name":"sig","containsPlane":true}],
+               "conductionAreas":[{"netName":"sig","layerIndex":1,"isObstacle":false,
+                 "polygon":[{"x":0,"y":0},{"x":20,"y":0},{"x":20,"y":20},{"x":0,"y":20}]}],
+               "components":["#,
+            )
+    }
+
+    fn pours_after_loading(board: &str, ignore_pour_layers: &str) -> (usize, bool) {
+        let mut settings = browser_settings(10);
+        let loaded = load_board(board, &mut settings, ignore_pour_layers).unwrap();
+        let net = loaded.board.rules.nets.get_by_name("sig")[0];
+        (
+            loaded.board.get_conduction_areas().len(),
+            net.contains_plane(),
+        )
+    }
+
+    #[test]
+    fn a_pour_on_a_plane_layer_is_kept_as_a_plane_when_no_layer_is_ignored() {
+        assert_eq!(pours_after_loading(&poured_board(), ""), (1, true));
+    }
+
+    #[test]
+    fn a_pour_on_a_signal_layer_does_not_connect_its_net() {
+        let on_the_back = poured_board().replace(r#""layerIndex":1"#, r#""layerIndex":2"#);
+        assert_eq!(pours_after_loading(&on_the_back, ""), (0, false));
+    }
+
+    #[test]
+    fn a_pour_on_an_ignored_layer_is_dropped_and_its_net_routes_as_tracks() {
+        assert_eq!(
+            pours_after_loading(&poured_board(), r#"["In1.Cu"]"#),
+            (0, false)
+        );
+    }
+
+    #[test]
+    fn ignoring_another_layer_leaves_the_pour_alone() {
+        assert_eq!(
+            pours_after_loading(&poured_board(), r#"["F.Cu"]"#),
+            (1, true)
+        );
+    }
+
+    #[test]
+    fn an_unknown_pour_layer_is_rejected_by_name() {
+        let mut settings = browser_settings(10);
+        let error = load_board(&poured_board(), &mut settings, r#"["In7.Cu"]"#)
+            .err()
+            .unwrap();
+        assert!(error.contains("In7.Cu"), "{error}");
     }
 
     #[test]

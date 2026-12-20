@@ -20,7 +20,12 @@ and an immediate Cancel button.
 **Board rules** and **Nets to route** are collapsed panels sharing one style.
 Each summary names its current state — the project file, embedded classes or
 manual rules, and the number of selected nets — so both stay readable while
-closed. Board rules holds the zone refill and via-in-pad options.
+closed. Board rules holds the zone refill and via-in-pad options. A **Copper pours**
+panel appears for a KiCad board with pours and lists each layer that carries one.
+A pour connects its net's pads only on an inner layer that pours mostly cover;
+elsewhere the net is routed with tracks, after the other nets. Unticking a layer
+makes the router disregard its pours; the zone itself stays in the download. DSN
+boards have no such panel.
 
 The example board loads and renders straight away, under a hint inviting a
 board to be dropped on the preview. The hint clears on the first click, key
@@ -132,8 +137,9 @@ subset of the native S-expression format into that existing representation.
 - Both legacy numeric net references and KiCad 10 named net references are
   supported. Paste-only pad apertures are excluded from copper routing.
 - Copper zones are accepted when **Refill copper zones in KiCad after routing**
-  is selected (the visible default). Routing operates on tracks and pads without
-  relying on pours. The download preserves zone definitions and removes cached
+  is selected (the visible default). Each zone outline is routed as a solid plane
+  on the layers it names, so pads on its net connect to it directly or through a
+  via; tracks can still split the real fill. The download preserves zone definitions and removes cached
   `filled_polygon`/`fill_segments` data. Open it in KiCad, press **B** to refill,
   then run DRC. This is not an in-browser zone fill implementation. Keepout areas that
   explicitly allow both tracks and vias are preserved, including pour-only

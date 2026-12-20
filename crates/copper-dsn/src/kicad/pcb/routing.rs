@@ -158,8 +158,9 @@ pub fn check_zones(
     }
     if copper_zones > 0 {
         warnings.push(format!(
-            "{copper_zones} copper zones will be preserved with their fill cache removed. \
-             Routing uses tracks only; refill zones in KiCad (B), then run DRC."
+            "{copper_zones} copper zones are read as pours and preserved with their fill \
+             cache removed. Refill zones in KiCad (B), then run DRC: tracks can split a fill and \
+             leave pads unconnected."
         ));
     }
     if preserved_keepouts > 0 {
@@ -169,6 +170,93 @@ pub fn check_zones(
         ));
     }
     Ok(())
+}
+
+fn zone_layer_indices(zone: &Node, layers: &Layers) -> Result<Vec<i32>, PcbError> {
+    let Some(names) = zone.child("layers").or_else(|| zone.child("layer")) else {
+        return Ok(Vec::new());
+    };
+    let last = layers.entries.len() - 1;
+    let mut indices = Vec::new();
+    for name in names.values[1..].iter().map(atom_str) {
+        match name {
+            "*.Cu" => indices.extend(layers.entries.iter().map(|layer| layer.index)),
+            "F&B.Cu" => {
+                indices.extend([layers.entries[0].index, layers.entries[last].index]);
+            }
+            _ if layers.could_be_copper(name) => indices.push(layers.index_of(name)?),
+            _ => {}
+        }
+    }
+    indices.sort_unstable();
+    indices.dedup();
+    Ok(indices)
+}
+
+fn zone_corners(polygon: &Node) -> Result<Vec<Point2D>, PcbError> {
+    let mut corners = Vec::new();
+    for value in polygon.child("pts").iter().flat_map(|pts| &pts.values) {
+        let Value::Node(node) = value else {
+            continue;
+        };
+        match node.name() {
+            "xy" => corners.push(super::numeric::xy(SECTION, Some(node))?),
+            "arc" => corners.extend(outline::native_arc_points(node)?),
+            _ => {}
+        }
+    }
+    if corners.is_empty() {
+        return Err(PcbError::new(SECTION, "Empty zone polygon."));
+    }
+    Ok(corners.into_iter().map(|(x, y)| Point2D { x, y }).collect())
+}
+
+pub fn read_planes(
+    root: &Node,
+    layers: &Layers,
+    nets: &NetTable,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<ConductionAreaJson>, PcbError> {
+    let mut planes = Vec::new();
+    for zone in root.children("zone") {
+        if zone.child("keepout").is_some() {
+            continue;
+        }
+        // KiCad writes a zone's holes as further `polygon` nodes after its outline.
+        let mut polygons = zone.children("polygon");
+        let Some(outline) = polygons.next() else {
+            continue;
+        };
+        if polygons.next().is_some() {
+            warnings.push(
+                "Copper zone cutouts are ignored for routing and preserved in downloads."
+                    .to_string(),
+            );
+        }
+        let net_name = nets.name_of(zone)?;
+        let corners = zone_corners(outline)?;
+        for layer_index in zone_layer_indices(zone, layers)? {
+            let layer = &layers.entries[layer_index as usize];
+            let is_inner = layer_index > 0 && layer_index as usize + 1 < layers.entries.len();
+            if is_inner && layer.r#type.as_deref() == Some("signal") {
+                warnings.push(format!(
+                    "{} holds a copper zone but is a signal layer, so the zone connects its net \
+                     only if zones cover most of the layer. Set its type to power in KiCad to make \
+                     it a plane layer.",
+                    layer.name.as_deref().unwrap_or_default()
+                ));
+            }
+            planes.push(ConductionAreaJson {
+                id: 0,
+                netName: Some(net_name.clone()),
+                sourceFootprint: None,
+                layerIndex: layer_index,
+                isObstacle: false,
+                polygon: Some(corners.clone()),
+            });
+        }
+    }
+    Ok(planes)
 }
 
 // A `generated` node is a length-tuning recipe whose `members` are segments and arcs that

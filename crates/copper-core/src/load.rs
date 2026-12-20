@@ -1,6 +1,6 @@
 use copper_board::Board;
 use copper_dsn::{BoardMetadata, BoardReadResult, CoordinateTransform, DsnReadOptions};
-use copper_router::pipeline::prepare_board;
+use copper_router::pipeline::{apply_clearance_settings, prepare_pours};
 use copper_settings::RouterSettings;
 
 use crate::{Error, FileFormat, RoutingJob};
@@ -187,12 +187,14 @@ pub fn apply_router_settings_for_loaded_board(
     board: &mut Board,
     settings: &mut RouterSettings,
 ) -> bool {
+    let pours_changed = prepare_pours(board, settings);
     let board_layer_count = board.get_layer_count();
     if settings.get_layer_count() != board_layer_count {
         settings.set_layer_count(board_layer_count);
     }
     settings.apply_board_specific_optimizations(board);
-    prepare_board(board, settings)
+    let clearances_changed = apply_clearance_settings(board, settings);
+    pours_changed || clearances_changed
 }
 
 pub fn apply_immediate_post_load_processing(board: &mut Board) -> bool {
