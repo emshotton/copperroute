@@ -109,6 +109,8 @@ fn browser_settings(passes: u32) -> copper_settings::RouterSettings {
     );
     settings.set_run_optimizer(false);
     settings.set_max_passes(Some(passes as i32));
+    // The page reports one run of passes; a second attempt would restart its count.
+    settings.portfolio_attempts = Some(1);
     settings
 }
 

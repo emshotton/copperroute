@@ -20,6 +20,7 @@ use crate::pipeline::board_history::BoardHistory;
 use crate::pipeline::connection_budget::ConnectionBudget;
 use crate::pipeline::failure_log::RoutingFailureLog;
 use crate::pipeline::pass_runner::AutoroutePassRunner;
+use crate::pipeline::portfolio::RouteVariation;
 use crate::pipeline::stop::{DeterministicWorkBudget, ProgressThrottler, RouterBudget};
 use crate::pipeline::{NamedAlgorithmType, ProgressSink, RouterStop};
 
@@ -39,6 +40,7 @@ pub struct BatchAutorouter<'a> {
     pub session_start_time: Option<Instant>,
     pub is_optimizer_autorouter: bool,
     pub net_filter: Option<BTreeSet<i32>>,
+    pub variation: RouteVariation,
     configured_net_filter: Option<BTreeSet<i32>>,
 
     board_update_gate: ProgressThrottler,
@@ -104,6 +106,7 @@ impl<'a> BatchAutorouter<'a> {
             session_start_time: None,
             is_optimizer_autorouter: false,
             net_filter: None,
+            variation: RouteVariation::default(),
             configured_net_filter: None,
             board_update_gate: ProgressThrottler::board_update_gate(
                 budget.board_update_throttle_ms,
@@ -374,17 +377,23 @@ impl<'a> BatchAutorouter<'a> {
         }
 
         let mut cache = ItemDistanceCache::default();
-        let mut keyed: Vec<(bool, f64, (ItemId, i32))> = autoroute_item_list
+        let distances: Vec<f64> = autoroute_item_list
             .iter()
-            .map(|entry| {
-                (
-                    board.has_backing_pour(entry.1),
-                    calculate_item_distance_cached(board, entry.0, &mut cache),
-                    *entry,
-                )
-            })
+            .map(|entry| calculate_item_distance_cached(board, entry.0, &mut cache))
             .collect();
-        keyed.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let keys = self
+            .variation
+            .order_keys(board, &autoroute_item_list, &distances);
+        let mut keyed: Vec<(bool, (f64, f64), (ItemId, i32))> = autoroute_item_list
+            .iter()
+            .zip(keys)
+            .map(|(entry, key)| (board.has_backing_pour(entry.1), key, *entry))
+            .collect();
+        keyed.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then(a.1.0.total_cmp(&b.1.0))
+                .then(a.1.1.total_cmp(&b.1.1))
+        });
         let autoroute_item_list: Vec<(ItemId, i32)> =
             keyed.into_iter().map(|(_, _, entry)| entry).collect();
 

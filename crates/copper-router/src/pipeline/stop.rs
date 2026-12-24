@@ -128,9 +128,23 @@ impl RouterStop {
     }
 
     pub fn begin_optimizer_stage(&self) {
+        self.clear_auto_router_stop();
+    }
+
+    pub fn begin_next_attempt(&self) {
+        self.clear_auto_router_stop();
+    }
+
+    fn clear_auto_router_stop(&self) {
         if self.state.get() == StopRequestState::AutoRouterOnly {
             self.state.set(StopRequestState::None);
         }
+    }
+
+    /// `None` when the job has no deadline.
+    pub fn time_left(&self) -> Option<std::time::Duration> {
+        let deadline = self.deadline.as_ref()?.deadline()?;
+        Some(deadline.saturating_duration_since(Instant::now()))
     }
 
     pub fn is_stop_requested(&self) -> bool {

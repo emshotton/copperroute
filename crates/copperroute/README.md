@@ -59,7 +59,11 @@ a path rather than a parsed object.
 `list_settings` tool prints every field with a description and the defaults
 in force. `--set router.ignore_pour_layers=In1.Cu` makes the router disregard
 the copper pours on that layer, for an inner layer that would otherwise be
-kept as a plane. The `--settings` file has the same shape:
+kept as a plane. When a run ends with connections still unrouted, the board is
+routed and optimized again from the start with a different connection order,
+up to `router.portfolio_attempts` times in all (default 4), and the result with
+the fewest unrouted connections is kept; `--set router.portfolio_attempts=1` routes
+once. The `--settings` file has the same shape:
 `{"router": {"scoring": {"via_costs": 77}}}`. No settings file is read
 without the flag.
 
