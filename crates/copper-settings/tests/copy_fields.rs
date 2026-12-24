@@ -472,6 +472,7 @@ fn populated_router() -> RouterSettings {
     s.vias_allowed = Some(true);
     s.automatic_neckdown = Some(true);
     s.ignore_pour_layers = Some(vec!["F.Cu".to_string()]);
+    s.portfolio_attempts = Some(6);
     s.optimizer = Some(populated_optimizer());
     s.scoring = Some(populated_scoring());
     s.max_threads = Some(47);

@@ -134,6 +134,12 @@ impl RouterSettings {
             "ignore_pour_layers",
             FieldKind::StringVec,
         ),
+        spec(
+            "portfolio_attempts",
+            "portfolio_attempts",
+            "portfolio_attempts",
+            FieldKind::I32,
+        ),
         spec("optimizer", "optimizer", "optimizer", FieldKind::Nested),
         spec("scoring", "scoring", "scoring", FieldKind::Nested),
         spec("max_threads", "maxThreads", "max_threads", FieldKind::I32),
@@ -661,6 +667,7 @@ fn set_router_leaf(
         "vias_allowed" => target.vias_allowed = Some(parse_bool(value)),
         "automatic_neckdown" => target.automatic_neckdown = Some(parse_bool(value)),
         "ignore_pour_layers" => target.ignore_pour_layers = Some(parse_string_vec(value)),
+        "portfolio_attempts" => target.portfolio_attempts = Some(parse_i32(value, path)?),
         "max_threads" => target.max_threads = Some(parse_i32(value, path)?),
         "result_json_path" => target.result_json_path = Some(value.to_string()),
         "board_specific_trace_costs_applied" => {

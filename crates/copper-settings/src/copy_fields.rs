@@ -488,6 +488,12 @@ impl CopyFields for RouterSettings {
             mode,
             report,
         );
+        scalar_copy(
+            &self.portfolio_attempts,
+            &mut target.portfolio_attempts,
+            mode,
+            report,
+        );
         nested_copy(&self.optimizer, &mut target.optimizer, mode, report);
         nested_copy(&self.scoring, &mut target.scoring, mode, report);
         scalar_copy(&self.max_threads, &mut target.max_threads, mode, report);
