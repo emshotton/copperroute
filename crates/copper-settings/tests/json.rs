@@ -18,6 +18,7 @@ fn fully_populated() -> RouterSettings {
     s.vias_allowed = Some(false);
     s.automatic_neckdown = Some(false);
     s.ignore_pour_layers = Some(vec!["F.Cu".to_string(), "B.Cu".to_string()]);
+    s.portfolio_attempts = Some(6);
     s.max_threads = Some(13);
     s.result_json_path = Some("/tmp/result.json".to_string());
     s.max_items = Some(14);
@@ -106,6 +107,7 @@ const FULLY_POPULATED_JSON: &str = r#"{
     "F.Cu",
     "B.Cu"
   ],
+  "portfolio_attempts": 6,
   "optimizer": {
     "enabled": false,
     "algorithm": "copperroute-optimizer-v19",
@@ -235,6 +237,7 @@ fn emitted_key_set_matches_gson() {
             "allowed_via_types",
             "automatic_neckdown",
             "ignore_pour_layers",
+            "portfolio_attempts",
             "optimizer",
             "scoring",
             "max_threads",

@@ -1,9 +1,11 @@
 use copper_settings::RouterSettings;
 
 use crate::error::RouterError;
+use crate::pipeline::batch_autorouter::BatchAutorouter;
 use crate::pipeline::batch_loop::{AutorouteBatchLoop, BatchLoopResult};
 use crate::pipeline::fanout::FanoutRunSummary;
 use crate::pipeline::optimizer::BatchOptimizer;
+use crate::pipeline::portfolio::{RouteVariation, best_of_attempts};
 use crate::pipeline::stop::{PassRecord, RouterBudget, RouterStop};
 use crate::pipeline::{ProgressSink, TaskState};
 use crate::score::BoardStatistics;
@@ -20,11 +22,35 @@ pub fn run_pipeline(
     crate::pipeline::raise_to_project_minimums(board);
     let router_enabled =
         settings.get_run_router() && settings.max_passes.is_none_or(|max| max >= 0);
+    let attempts = if router_enabled {
+        settings.get_portfolio_attempts()
+    } else {
+        1
+    };
+    // The optimizer completes connections too, so attempts are compared after it has run.
+    best_of_attempts(
+        board,
+        attempts,
+        stop,
+        BatchAutorouter::calculate_incomplete_count,
+        |board, variation| route_and_optimize(board, settings, variation, stop, budget, progress),
+    )
+}
 
+fn route_and_optimize(
+    board: &mut Board,
+    settings: &RouterSettings,
+    variation: RouteVariation,
+    stop: &RouterStop,
+    budget: RouterBudget,
+    progress: &mut dyn ProgressSink,
+) -> Result<PipelineResult, RouterError> {
+    let router_enabled =
+        settings.get_run_router() && settings.max_passes.is_none_or(|max| max >= 0);
     let router_loop: Option<BatchLoopResult> =
         if router_enabled && !stop.is_stop_auto_router_requested() {
-            Some(AutorouteBatchLoop::run(
-                board, settings, stop, budget, progress,
+            Some(AutorouteBatchLoop::run_variation(
+                board, settings, variation, stop, budget, progress,
             )?)
         } else if settings.is_fanout_enabled() && !stop.is_stop_auto_router_requested() {
             let mut fanout_only_settings = settings.clone();

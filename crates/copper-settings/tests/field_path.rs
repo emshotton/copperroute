@@ -628,6 +628,7 @@ fn field_kinds_match_the_java_field_types() {
             ("vias_allowed", Bool),
             ("automatic_neckdown", Bool),
             ("ignore_pour_layers", StringVec),
+            ("portfolio_attempts", I32),
             ("optimizer", Nested),
             ("scoring", Nested),
             ("max_threads", I32),

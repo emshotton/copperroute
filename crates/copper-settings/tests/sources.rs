@@ -186,6 +186,7 @@ fn default_settings_pins_every_java_value() {
     assert_eq!(s.vias_allowed, Some(true));
     assert_eq!(s.automatic_neckdown, Some(true));
     assert_eq!(s.ignore_pour_layers.as_deref(), Some(&[][..]));
+    assert_eq!(s.portfolio_attempts, Some(4));
     assert_eq!(s.max_threads, Some(3));
     assert_eq!(s.result_json_path, None);
     assert_eq!(s.layers, None);

@@ -220,6 +220,7 @@ fn field_names_pin_javas_declaration_order() {
             "vias_allowed",
             "automatic_neckdown",
             "ignore_pour_layers",
+            "portfolio_attempts",
             "optimizer",
             "scoring",
             "max_threads",

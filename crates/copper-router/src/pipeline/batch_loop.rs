@@ -9,6 +9,7 @@ use crate::pipeline::batch_autorouter::BatchAutorouter;
 use crate::pipeline::board_history::BoardHistory;
 use crate::pipeline::failure_log::RoutingFailureLog;
 use crate::pipeline::fanout::{BatchFanout, FanoutRunSummary};
+use crate::pipeline::portfolio::RouteVariation;
 use crate::pipeline::stop::{PassRecord, RouterBudget, RouterStop};
 use crate::pipeline::unrouted_report::build_unrouted_report;
 use crate::pipeline::{NamedAlgorithmType, ProgressSink, RoutingEvent, TaskState};
@@ -77,7 +78,26 @@ impl AutorouteBatchLoop {
         budget: RouterBudget,
         progress: &mut dyn ProgressSink,
     ) -> Result<BatchLoopResult, RouterError> {
+        AutorouteBatchLoop::run_variation(
+            board,
+            settings,
+            RouteVariation::default(),
+            stop,
+            budget,
+            progress,
+        )
+    }
+
+    pub fn run_variation(
+        board: &mut Board,
+        settings: &RouterSettings,
+        variation: RouteVariation,
+        stop: &RouterStop,
+        budget: RouterBudget,
+        progress: &mut dyn ProgressSink,
+    ) -> Result<BatchLoopResult, RouterError> {
         let mut router = BatchAutorouter::for_routing_job(board, settings, budget);
+        router.variation = variation;
 
         let scoring: &ScoringSettings = settings
             .scoring

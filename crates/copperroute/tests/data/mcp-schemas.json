@@ -195,6 +195,10 @@
         },
         "type": "object"
       },
+      "portfolio_attempts": {
+        "description": "How many times the board may be routed and optimized, each time from its unrouted state with a different connection order, keeping the result with the fewest unrouted connections (default 4). A further attempt runs only after one that ended with connections still unrouted, and only while the time left before job_timeout is at least the longest attempt so far. 1 routes once.",
+        "type": "integer"
+      },
       "result_json": {
         "description": "Where a run writes its result manifest. Read by the CLI; this tool answers its result directly and does not write one.",
         "type": "string"

@@ -118,6 +118,7 @@ pub fn router_settings_schema() -> Value {
             "allowed_via_types": { "type": "boolean", "description": "Let the router place vias. (The Java field is `viasAllowed`; `allowed_via_types` is the name Gson serialises it under.)" },
             "automatic_neckdown": { "type": "boolean", "description": "Narrow a trace to neck_width_um where the full width will not fit." },
             "ignore_pour_layers": { "type": "array", "items": { "type": "string" }, "description": "Copper layers, by name, whose pours the router must disregard (for example [\"F.Cu\", \"B.Cu\"]). By default a pour connects its net only on a plane layer: a power layer, or an inner layer that pours mostly cover. Elsewhere its net is routed with tracks, after the other nets. Applied to the board at load time." },
+            "portfolio_attempts": { "type": "integer", "description": "How many times the board may be routed and optimized, each time from its unrouted state with a different connection order, keeping the result with the fewest unrouted connections (default 4). A further attempt runs only after one that ended with connections still unrouted, and only while the time left before job_timeout is at least the longest attempt so far. 1 routes once." },
             "optimizer": optimizer_schema(),
             "scoring": scoring_schema(),
             "max_threads": { "type": "integer", "description": "Worker threads for the stages that are parallel. Defaults to a share of the host's processor count." },
